@@ -1,0 +1,227 @@
+/* ─── THEME VARIABLES ─── */
+:root {
+    /* Dark Theme (Default) */
+    --bg-primary: #0b0d12;
+    --bg-surface: #121620;
+    --bg-sidebar: #0f121b;
+    --border-color: rgba(255, 255, 255, 0.08);
+    
+    --text-primary: #f8f9fa;
+    --text-secondary: #a0aec0;
+    --text-muted: #6b7280;
+    
+    --accent: #d4860a;
+    --accent-hover: #b06e08;
+    --accent-glow: rgba(212, 134, 10, 0.2);
+    
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 20px;
+    
+    --sidebar-width: 260px;
+    --header-height: 70px;
+    
+    --transition-speed: 0.25s;
+}
+
+:root.light-theme {
+    /* Light Theme */
+    --bg-primary: #f3f4f6;
+    --bg-surface: #ffffff;
+    --bg-sidebar: #f8fafc;
+    --border-color: rgba(0, 0, 0, 0.08);
+    
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #94a3b8;
+    
+    --accent: #d4860a;
+    --accent-hover: #b06e08;
+    --accent-glow: rgba(212, 134, 10, 0.15);
+}
+
+/* ─── BASE RESET ─── */
+body {
+    font-family: 'Plus Jakarta Sans', 'Outfit', sans-serif;
+    background-color: var(--bg-primary) !important;
+    color: var(--text-primary) !important;
+    margin: 0;
+    padding: 0;
+    transition: background-color var(--transition-speed), color var(--transition-speed);
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+::-webkit-scrollbar-thumb {
+    background: var(--border-color);
+    border-radius: 10px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: var(--text-muted);
+}
+
+/* ─── APP LAYOUT STRUCTURE ─── */
+.app-wrapper {
+    display: flex;
+    min-height: 100vh;
+    width: 100vw;
+    overflow-x: hidden;
+}
+
+/* ─── SIDEBAR ─── */
+.app-sidebar {
+    width: var(--sidebar-width);
+    background-color: var(--bg-sidebar);
+    border-right: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 100;
+    transition: transform var(--transition-speed) ease-in-out, background-color var(--transition-speed);
+}
+
+.sidebar-brand {
+    height: var(--header-height);
+    display: flex;
+    align-items: center;
+    padding: 0 1.5rem;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.sidebar-menu {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1rem 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.sidebar-item {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    padding: 0.75rem 1rem;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-size: 0.875rem;
+    font-weight: 500;
+    border-radius: var(--radius-sm);
+    transition: all 0.2s;
+}
+
+.sidebar-item:hover {
+    background-color: rgba(255, 255, 255, 0.03);
+    color: var(--accent);
+}
+
+.light-theme .sidebar-item:hover {
+    background-color: rgba(0, 0, 0, 0.02);
+}
+
+.sidebar-item.active {
+    background-color: var(--accent) !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 12px var(--accent-glow);
+}
+
+/* ─── MAIN CONTENT AREA ─── */
+.main-content {
+    flex: 1;
+    margin-left: var(--sidebar-width);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    transition: margin-left var(--transition-speed) ease-in-out;
+    width: calc(100% - var(--sidebar-width));
+}
+
+/* ─── HEADER ─── */
+.top-header {
+    height: var(--header-height);
+    background-color: rgba(11, 13, 18, 0.8);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 1.5rem;
+    position: sticky;
+    top: 0;
+    z-index: 90;
+    transition: background-color var(--transition-speed), border-color var(--transition-speed);
+}
+
+.light-theme .top-header {
+    background-color: rgba(255, 255, 255, 0.8);
+}
+
+.header-search {
+    max-width: 400px;
+    width: 100%;
+}
+
+.header-search input {
+    background-color: rgba(255, 255, 255, 0.04) !important;
+    border: 1px solid var(--border-color) !important;
+    color: var(--text-primary) !important;
+    border-radius: var(--radius-sm) !important;
+}
+
+.light-theme .header-search input {
+    background-color: rgba(0, 0, 0, 0.03) !important;
+}
+
+.header-search input:focus {
+    border-color: var(--accent) !important;
+    box-shadow: 0 0 0 3px var(--accent-glow) !important;
+}
+
+/* ─── CARDS & COMPONENTS ─── */
+.card-premium {
+    background-color: var(--bg-surface) !important;
+    border: 1px solid var(--border-color) !important;
+    border-radius: var(--radius-md) !important;
+    color: var(--text-primary) !important;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15) !important;
+    transition: background-color var(--transition-speed), border-color var(--transition-speed);
+}
+
+.light-theme .card-premium {
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04) !important;
+}
+
+.form-control, .form-select {
+    background-color: var(--bg-primary) !important;
+    border: 1px solid var(--border-color) !important;
+    color: var(--text-primary) !important;
+    border-radius: var(--radius-sm) !important;
+}
+
+.form-control:focus, .form-select:focus {
+    border-color: var(--accent) !important;
+    box-shadow: 0 0 0 3px var(--accent-glow) !important;
+}
+
+/* ─── RESPONSIVE BREAKPOINTS ─── */
+@media (max-width: 991.98px) {
+    .app-sidebar {
+        transform: translateX(-100%);
+    }
+    .app-sidebar.show {
+        transform: translateX(0);
+    }
+    .main-content {
+        margin-left: 0;
+        width: 100%;
+    }
+}

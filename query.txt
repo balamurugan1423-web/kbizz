@@ -1,0 +1,16 @@
+sudo /opt/lampp/lampp startmysql
+sudo /opt/lampp/lampp startapache
+
+
+sudo /opt/lampp/lampp stop
+
+sudo /opt/lampp/lampp status
+
+
+
+லாகின் பக்கம்: http://localhost:5173/login
+சூப்பர் அட்மின் மின்னஞ்சல் (Email): admin@kbizz.in
+கடவுச்சொல் (Password): Admin@123
+
+மின்னஞ்சல் (Email): demo@kbizz.in
+கடவுச்சொல் (Password): Demo@123
