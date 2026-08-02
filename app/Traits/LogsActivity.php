@@ -40,6 +40,11 @@ trait LogsActivity
             $userId = null;
             $ipAddress = request()->ip();
             $userAgent = request()->userAgent();
+            $impersonatedBy = null;
+
+            if (request()->attributes->has('impersonator_id')) {
+                $impersonatedBy = request()->attributes->get('impersonator_id');
+            }
 
             if (Auth::check()) {
                 $user = Auth::user();
@@ -70,6 +75,7 @@ trait LogsActivity
             AuditLog::create([
                 'company_id' => $companyId,
                 'user_id' => $userId,
+                'impersonated_by' => $impersonatedBy,
                 'action' => $action,
                 'model' => class_basename($model),
                 'record_id' => $model->id,

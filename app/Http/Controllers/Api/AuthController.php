@@ -50,7 +50,7 @@ class AuthController extends Controller
             DB::commit();
 
             // 3. Issue Sanctum token
-            $token = $user->createToken('kbizz-auth-token')->plainTextToken;
+            $token = $user->createToken('trakvo-auth-token')->plainTextToken;
 
             return response()->json([
                 'success' => true,
@@ -122,9 +122,10 @@ class AuthController extends Controller
             }
         }
 
-        // 5. Revoke old tokens and create fresh one
+        // 5. Revoke old tokens, update last login, and create fresh one
         $user->tokens()->delete();
-        $token = $user->createToken('kbizz-auth-token')->plainTextToken;
+        $user->update(['last_login_at' => now()]);
+        $token = $user->createToken('trakvo-auth-token')->plainTextToken;
 
         return response()->json([
             'success' => true,
@@ -169,7 +170,7 @@ class AuthController extends Controller
     {
         $user = $request->user();
         $user->tokens()->delete();
-        $token = $user->createToken('kbizz-auth-token')->plainTextToken;
+        $token = $user->createToken('trakvo-auth-token')->plainTextToken;
 
         return response()->json([
             'success' => true,

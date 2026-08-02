@@ -318,4 +318,84 @@ class GoldLoanController extends Controller
             'data'    => $loan
         ]);
     }
+
+    /**
+     * Download Gold Loan Pledge PDF using customizable templates.
+     */
+    public function downloadPdf(int $id)
+    {
+        $loan = GoldLoan::with(['customer', 'items', 'payments'])->findOrFail($id);
+        $company = request()->user()->company;
+
+        // Fetch company's default invoice template for gold_loan module
+        $template = \App\Models\InvoiceTemplate::where('company_id', $company->id)
+            ->where('module', 'gold_loan')
+            ->where('is_default', true)
+            ->first();
+
+        if (!$template) {
+            $template = \App\Models\InvoiceTemplate::where('company_id', $company->id)
+                ->where('module', 'gold_loan')
+                ->first();
+        }
+
+        if (!$template) {
+            $template = new \App\Models\InvoiceTemplate([
+                'name' => 'Standard Default',
+                'module' => 'gold_loan',
+                'size' => 'A4',
+                'orientation' => 'portrait',
+                'primary_color' => '#6366f1',
+                'font_family' => 'default',
+                'sections' => \App\Models\InvoiceTemplate::getDefaultSections(),
+            ]);
+        }
+
+        $paperSize = 'a4';
+        if ($template->size === 'A5') {
+            $paperSize = 'a5';
+        } elseif ($template->size === 'thermal_58') {
+            $paperSize = [0, 0, 164, 450];
+        } elseif ($template->size === 'thermal_80') {
+            $paperSize = [0, 0, 227, 600];
+        }
+
+        // Map Gold Loan fields to match common invoice view parameters
+        $loanData = new \stdClass();
+        $loanData->customer = $loan->customer ?? new \stdClass();
+        $loanData->loan_no = $loan->loan_no;
+        $loanData->date = $loan->pledge_date;
+        $loanData->due_date = $loan->due_date;
+        $loanData->principal_amount = $loan->loan_amount;
+        $loanData->interest_rate_percent = $loan->interest_rate_monthly;
+        
+        // Calculate duration and interest dynamically
+        $pledgeDate = Carbon::parse($loan->pledge_date);
+        $dueDate = Carbon::parse($loan->due_date);
+        $loanData->duration_days = max(1, $pledgeDate->diffInDays($dueDate));
+        
+        $monthlyInt = $loan->loan_amount * ($loan->interest_rate_monthly / 100);
+        $dailyInt = $monthlyInt / 30;
+        $loanData->interest_amount = round($dailyInt * $loanData->duration_days, 2);
+        
+        $loanData->pledged_items = $loan->items->map(function($i) {
+            return "{$i->item_name} ({$i->weight}g, {$i->purity})";
+        })->implode(', ');
+        
+        $loanData->gross_weight_gms = $loan->gold_weight;
+        $loanData->net_weight_gms = $loan->gold_weight * 0.93; // simulated net weight
+        $loanData->notes = "Gold Type: " . ucfirst($loan->gold_type) . ". Rate/Gram: ₹" . number_format($loan->gold_rate_per_gram, 2);
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.invoice.master', [
+            'template' => $template,
+            'sections' => $template->sections,
+            'company'  => $company,
+            'data'     => $loanData,
+            'module'   => 'gold_loan',
+        ]);
+
+        $pdf->setPaper($paperSize, $template->orientation);
+
+        return $pdf->download("GoldLoan_{$loan->loan_no}.pdf");
+    }
 }

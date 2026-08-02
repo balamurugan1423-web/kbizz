@@ -19,7 +19,7 @@ class ProductController extends Controller
     {
         $this->middleware('permission:products.read')->only(['index', 'show']);
         $this->middleware('permission:products.create')->only(['store']);
-        $this->middleware('permission:products.update')->only(['update', 'adjustStock']);
+        $this->middleware('permission:products.update')->only(['update', 'adjustStock', 'toggleActive']);
         $this->middleware('permission:products.delete')->only(['destroy']);
     }
 
@@ -273,5 +273,21 @@ class ProductController extends Controller
                 'error'   => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
+    }
+
+    /**
+     * Toggle the active status of a product.
+     */
+    public function toggleActive(int $id): JsonResponse
+    {
+        $product = Product::findOrFail($id);
+        $product->is_active = !$product->is_active;
+        $product->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Product active status updated successfully.',
+            'data'    => $product
+        ]);
     }
 }

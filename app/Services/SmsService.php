@@ -40,7 +40,7 @@ class SmsService
         }
 
         $authKey = $company->msg91_auth_key;
-        $senderId = $company->msg91_sender_id ?: 'KBIZZS';
+        $senderId = $company->msg91_sender_id ?: 'TRAKVO';
         
         // Clean phone number: remove non-numeric characters
         $cleanPhone = preg_replace('/[^0-9]/', '', $recipient);

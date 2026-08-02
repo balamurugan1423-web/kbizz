@@ -51,6 +51,7 @@ Route::middleware('auth:sanctum')->group(function () {
         });
 
         // Customers (full CRUD)
+        Route::put('customers/{id}/toggle-active', [CustomerController::class, 'toggleActive']);
         Route::apiResource('customers', CustomerController::class);
 
         // Staff & Permissions
@@ -59,6 +60,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::apiResource('staff',            \App\Http\Controllers\Api\StaffController::class);
 
         // Products & Stock adjustments
+        Route::put('products/{id}/toggle-active', [ProductController::class, 'toggleActive']);
         Route::apiResource('products', ProductController::class);
         Route::post('products/{id}/adjust-stock', [ProductController::class, 'adjustStock']);
         // Invoices
@@ -117,9 +119,42 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/reports', [\App\Http\Controllers\Api\DailyFinanceController::class, 'reports']);
             Route::get('/loans', [\App\Http\Controllers\Api\DailyFinanceController::class, 'index']);
             Route::post('/loans', [\App\Http\Controllers\Api\DailyFinanceController::class, 'store']);
+            Route::put('/loans/{id}', [\App\Http\Controllers\Api\DailyFinanceController::class, 'update']);
+            Route::delete('/loans/{id}', [\App\Http\Controllers\Api\DailyFinanceController::class, 'destroy']);
             Route::post('/loans/{id}/collect', [\App\Http\Controllers\Api\DailyFinanceController::class, 'collect']);
             Route::get('/loans/{id}/disbursement-pdf', [\App\Http\Controllers\Api\DailyFinanceController::class, 'downloadDisbursementReceipt']);
             Route::get('/loans/{id}/invoice-pdf', [\App\Http\Controllers\Api\DailyFinanceController::class, 'downloadGstInvoice']);
+        });
+
+        // Invoice Templates & Module PDF Exports (v1 API namespace)
+        Route::prefix('v1')->group(function () {
+            Route::get('/invoice-templates', [\App\Http\Controllers\Api\InvoiceTemplateController::class, 'index']);
+            Route::post('/invoice-templates', [\App\Http\Controllers\Api\InvoiceTemplateController::class, 'store']);
+            Route::put('/invoice-templates/{id}', [\App\Http\Controllers\Api\InvoiceTemplateController::class, 'update']);
+            Route::delete('/invoice-templates/{id}', [\App\Http\Controllers\Api\InvoiceTemplateController::class, 'destroy']);
+            Route::post('/invoice-templates/{id}/duplicate', [\App\Http\Controllers\Api\InvoiceTemplateController::class, 'duplicate']);
+            Route::post('/invoice-templates/{id}/set-default', [\App\Http\Controllers\Api\InvoiceTemplateController::class, 'setDefault']);
+            Route::get('/invoice-templates/{id}/preview', [\App\Http\Controllers\Api\InvoiceTemplateController::class, 'preview']);
+            Route::post('/invoice-templates/{id}/preview', [\App\Http\Controllers\Api\InvoiceTemplateController::class, 'previewWithData']);
+
+            // Module specific PDF downloads utilizing templates
+            Route::get('/invoices/{id}/pdf', [\App\Http\Controllers\Api\InvoiceController::class, 'downloadPdf']);
+            Route::get('/receipts/{id}/pdf', [\App\Http\Controllers\Api\PaymentController::class, 'downloadPdf']);
+            Route::get('/gold-loans/{id}/pdf', [\App\Http\Controllers\Api\GoldLoanController::class, 'downloadPdf']);
+            Route::get('/chit-groups/{id}/pdf', [\App\Http\Controllers\Api\ChitGroupController::class, 'downloadCollectionPdf']);
+
+            // User column preferences
+            Route::get('/user-columns', [\App\Http\Controllers\Api\UserColumnPreferenceController::class, 'show']);
+            Route::put('/user-columns', [\App\Http\Controllers\Api\UserColumnPreferenceController::class, 'update']);
+        });
+
+        // Admin Impersonation Routes
+        Route::prefix('v1/admin')->group(function () {
+            Route::middleware(['super_admin', 'throttle:impersonation'])->post('/companies/{id}/impersonate', [\App\Http\Controllers\Api\AdminImpersonationController::class, 'loginAsCompany']);
+            Route::middleware('super_admin')->get('/impersonation/logs', [\App\Http\Controllers\Api\AdminImpersonationController::class, 'impersonationLogs']);
+            
+            Route::post('/impersonation/exit', [\App\Http\Controllers\Api\AdminImpersonationController::class, 'exitImpersonation']);
+            Route::get('/impersonation/status', [\App\Http\Controllers\Api\AdminImpersonationController::class, 'status']);
         });
     });
 

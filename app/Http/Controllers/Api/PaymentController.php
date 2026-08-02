@@ -300,4 +300,68 @@ class PaymentController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Download Payment Receipt PDF using customizable templates.
+     */
+    public function downloadPdf(int $id)
+    {
+        $payment = Payment::with(['invoice.customer'])->findOrFail($id);
+        $company = request()->user()->company;
+
+        // Fetch company's default invoice template for receipt module
+        $template = \App\Models\InvoiceTemplate::where('company_id', $company->id)
+            ->where('module', 'receipt')
+            ->where('is_default', true)
+            ->first();
+
+        if (!$template) {
+            $template = \App\Models\InvoiceTemplate::where('company_id', $company->id)
+                ->where('module', 'receipt')
+                ->first();
+        }
+
+        if (!$template) {
+            $template = new \App\Models\InvoiceTemplate([
+                'name' => 'Standard Default',
+                'module' => 'receipt',
+                'size' => 'A4',
+                'orientation' => 'portrait',
+                'primary_color' => '#6366f1',
+                'font_family' => 'default',
+                'sections' => \App\Models\InvoiceTemplate::getDefaultSections(),
+            ]);
+        }
+
+        $paperSize = 'a4';
+        if ($template->size === 'A5') {
+            $paperSize = 'a5';
+        } elseif ($template->size === 'thermal_58') {
+            $paperSize = [0, 0, 164, 450];
+        } elseif ($template->size === 'thermal_80') {
+            $paperSize = [0, 0, 227, 600];
+        }
+
+        // Map Payment fields to match common invoice view parameters
+        $receiptData = new \stdClass();
+        $receiptData->customer = $payment->invoice->customer ?? new \stdClass();
+        $receiptData->receipt_no = "REC-{$payment->id}";
+        $receiptData->date = $payment->payment_date;
+        $receiptData->payment_mode = ucfirst($payment->method);
+        $receiptData->amount = $payment->amount;
+        $receiptData->reference_no = $payment->reference_no ?? 'N/A';
+        $receiptData->notes = $payment->notes;
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.invoice.master', [
+            'template' => $template,
+            'sections' => $template->sections,
+            'company'  => $company,
+            'data'     => $receiptData,
+            'module'   => 'receipt',
+        ]);
+
+        $pdf->setPaper($paperSize, $template->orientation);
+
+        return $pdf->download("Receipt_{$receiptData->receipt_no}.pdf");
+    }
 }

@@ -86,6 +86,47 @@ class DailyFinanceController extends Controller
     }
 
     /**
+     * Update/Edit a daily finance loan.
+     */
+    public function update(Request $request, $id)
+    {
+        $loan = DailyFinanceLoan::findOrFail($id);
+
+        $request->validate([
+            'customer_id'           => 'required|exists:customers,id',
+            'principal_amount'      => 'required|numeric|min:1',
+            'interest_rate_percent' => 'required|numeric|min:0',
+        ]);
+
+        if ($loan->status === 'collected') {
+            $interest = round($request->input('principal_amount') * ($request->input('interest_rate_percent') / 100), 2);
+            $gst = round($interest * 0.18, 2);
+            $total = round($request->input('principal_amount') + $interest + $gst, 2);
+
+            $loan->update([
+                'customer_id'           => $request->input('customer_id'),
+                'principal_amount'      => $request->input('principal_amount'),
+                'interest_rate_percent' => $request->input('interest_rate_percent'),
+                'interest_amount'       => $interest,
+                'gst_amount'            => $gst,
+                'total_collectable'     => $total,
+            ]);
+        } else {
+            $loan->update([
+                'customer_id'           => $request->input('customer_id'),
+                'principal_amount'      => $request->input('principal_amount'),
+                'interest_rate_percent' => $request->input('interest_rate_percent'),
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Daily loan updated successfully.',
+            'data'    => $loan->load('customer'),
+        ]);
+    }
+
+    /**
      * Collect payment for the loan (Evening Collection).
      */
     public function collect(Request $request, $id)
@@ -99,21 +140,30 @@ class DailyFinanceController extends Controller
             ], 422);
         }
 
-        // Calculations
-        $principal = $loan->principal_amount;
-        $rate = $loan->interest_rate_percent;
+        $request->validate([
+            'principal_amount'      => 'nullable|numeric|min:0',
+            'interest_rate_percent' => 'nullable|numeric|min:0',
+            'interest_amount'       => 'nullable|numeric|min:0',
+            'gst_amount'            => 'nullable|numeric|min:0',
+            'total_collectable'     => 'nullable|numeric|min:0',
+        ]);
 
-        $interestAmount = round($principal * ($rate / 100), 2);
-        $gstAmount = round($interestAmount * 0.18, 2);
-        $totalCollectable = round($principal + $interestAmount + $gstAmount, 2);
+        $principal = $request->filled('principal_amount') ? $request->input('principal_amount') : $loan->principal_amount;
+        $rate = $request->filled('interest_rate_percent') ? $request->input('interest_rate_percent') : $loan->interest_rate_percent;
+
+        $interestAmount = $request->filled('interest_amount') ? $request->input('interest_amount') : round($principal * ($rate / 100), 2);
+        $gstAmount = $request->filled('gst_amount') ? $request->input('gst_amount') : round($interestAmount * 0.18, 2);
+        $totalCollectable = $request->filled('total_collectable') ? $request->input('total_collectable') : round($principal + $interestAmount + $gstAmount, 2);
 
         $loan->update([
-            'interest_amount'   => $interestAmount,
-            'gst_rate'          => 18.00,
-            'gst_amount'        => $gstAmount,
-            'total_collectable' => $totalCollectable,
-            'status'            => 'collected',
-            'collected_at'      => Carbon::now(),
+            'principal_amount'      => $principal,
+            'interest_rate_percent' => $rate,
+            'interest_amount'       => $interestAmount,
+            'gst_rate'              => 18.00,
+            'gst_amount'            => $gstAmount,
+            'total_collectable'     => $totalCollectable,
+            'status'                => 'collected',
+            'collected_at'          => Carbon::now(),
         ]);
 
         return response()->json([
@@ -128,38 +178,59 @@ class DailyFinanceController extends Controller
      */
     public function dashboard(Request $request)
     {
-        $today = Carbon::today();
+        $filterType = $request->input('filter_type', 'today'); // 'today', 'date', 'year', 'all'
+        
+        $queryDisbursed = DailyFinanceLoan::query();
+        $queryCollected = DailyFinanceLoan::where('status', 'collected');
+        $queryPending = DailyFinanceLoan::where('status', 'pending');
 
-        // Disbursed Today (Morning principal sum)
-        $disbursedToday = DailyFinanceLoan::whereDate('loan_date', $today)
-            ->sum('principal_amount');
+        if ($filterType === 'today') {
+            $today = Carbon::today();
+            $queryDisbursed->whereDate('loan_date', $today);
+            $queryCollected->whereDate('collected_at', $today);
+            $queryPending->whereDate('loan_date', $today);
+        } elseif ($filterType === 'date' && $request->filled('date')) {
+            $date = Carbon::parse($request->input('date'));
+            $queryDisbursed->whereDate('loan_date', $date);
+            $queryCollected->whereDate('collected_at', $date);
+            $queryPending->whereDate('loan_date', $date);
+        } elseif ($filterType === 'year' && $request->filled('year')) {
+            $year = $request->integer('year');
+            $queryDisbursed->whereYear('loan_date', $year);
+            $queryCollected->whereYear('collected_at', $year);
+            $queryPending->whereYear('loan_date', $year);
+        }
 
-        // Collected Today (Evening total collected sum)
-        $collectedToday = DailyFinanceLoan::whereDate('collected_at', $today)
-            ->where('status', 'collected')
-            ->sum('total_collectable');
+        $disbursedAmount = $queryDisbursed->sum('principal_amount');
+        $collectedAmount = $queryCollected->sum('total_collectable');
+        $interestAmount = $queryCollected->sum('interest_amount');
+        $gstAmount = $queryCollected->sum('gst_amount');
+        $pendingCount = $queryPending->count();
 
-        // Pending Collections Count
-        $pendingCount = DailyFinanceLoan::where('status', 'pending')->count();
-
-        // Interest Earned Today
-        $interestToday = DailyFinanceLoan::whereDate('collected_at', $today)
-            ->where('status', 'collected')
-            ->sum('interest_amount');
-
-        // GST Collected Today
-        $gstToday = DailyFinanceLoan::whereDate('collected_at', $today)
-            ->where('status', 'collected')
-            ->sum('gst_amount');
+        // Cumulative (All-Time) Metrics
+        $totalDisbursed = DailyFinanceLoan::sum('principal_amount');
+        $totalCollected = DailyFinanceLoan::where('status', 'collected')->sum('total_collectable');
+        $totalInterest = DailyFinanceLoan::where('status', 'collected')->sum('interest_amount');
+        $totalGst = DailyFinanceLoan::where('status', 'collected')->sum('gst_amount');
+        $outstandingPrincipal = DailyFinanceLoan::whereIn('status', ['pending', 'overdue'])->sum('principal_amount');
 
         return response()->json([
             'success' => true,
             'data'    => [
-                'disbursed_today'   => (float)$disbursedToday,
-                'collected_today'   => (float)$collectedToday,
-                'pending_count'     => (int)$pendingCount,
-                'interest_today'    => (float)$interestToday,
-                'gst_today'         => (float)$gstToday,
+                'disbursed_today'       => (float)$disbursedAmount,
+                'collected_today'       => (float)$collectedAmount,
+                'interest_today'        => (float)$interestAmount,
+                'gst_today'             => (float)$gstAmount,
+                'disbursed_amount'      => (float)$disbursedAmount,
+                'collected_amount'      => (float)$collectedAmount,
+                'pending_count'         => (int)$pendingCount,
+                'interest_amount'       => (float)$interestAmount,
+                'gst_amount'            => (float)$gstAmount,
+                'total_disbursed'       => (float)$totalDisbursed,
+                'total_collected'       => (float)$totalCollected,
+                'total_interest'        => (float)$totalInterest,
+                'total_gst'             => (float)$totalGst,
+                'outstanding_principal' => (float)$outstandingPrincipal,
             ]
         ]);
     }
@@ -213,10 +284,58 @@ class DailyFinanceController extends Controller
         $loan = DailyFinanceLoan::with('customer')->findOrFail($id);
         $company = auth()->user()->company;
 
-        $pdf = Pdf::loadView('pdf.disbursement_receipt', [
-            'loan'    => $loan,
-            'company' => $company
+        // Fetch company's default invoice template for daily_finance module
+        $template = \App\Models\InvoiceTemplate::where('company_id', $company->id)
+            ->where('module', 'daily_finance')
+            ->where('is_default', true)
+            ->first();
+
+        if (!$template) {
+            $template = \App\Models\InvoiceTemplate::where('company_id', $company->id)
+                ->where('module', 'daily_finance')
+                ->first();
+        }
+
+        if (!$template) {
+            $template = new \App\Models\InvoiceTemplate([
+                'name' => 'Standard Default',
+                'module' => 'daily_finance',
+                'size' => 'A4',
+                'orientation' => 'portrait',
+                'primary_color' => '#6366f1',
+                'font_family' => 'default',
+                'sections' => \App\Models\InvoiceTemplate::getDefaultSections(),
+            ]);
+        }
+
+        $paperSize = 'a4';
+        if ($template->size === 'A5') {
+            $paperSize = 'a5';
+        } elseif ($template->size === 'thermal_58') {
+            $paperSize = [0, 0, 164, 450];
+        } elseif ($template->size === 'thermal_80') {
+            $paperSize = [0, 0, 227, 600];
+        }
+
+        // Map Daily Finance fields to match common invoice view parameters
+        $receiptData = clone $loan;
+        $receiptData->date = $loan->loan_date;
+        $receiptData->total = $loan->principal_amount;
+        $receiptData->subtotal = $loan->principal_amount;
+        $receiptData->gst_amount = 0;
+        $receiptData->interest_amount = 0;
+        $receiptData->total_collectable = $loan->principal_amount;
+        $receiptData->payment_mode = 'Disbursement';
+
+        $pdf = Pdf::loadView('pdf.invoice.master', [
+            'template' => $template,
+            'sections' => $template->sections,
+            'company'  => $company,
+            'data'     => $receiptData,
+            'module'   => 'daily_finance',
         ]);
+
+        $pdf->setPaper($paperSize, $template->orientation);
 
         return $pdf->download('Disbursement_Receipt_' . $loan->loan_no . '.pdf');
     }
@@ -237,11 +356,70 @@ class DailyFinanceController extends Controller
 
         $company = auth()->user()->company;
 
-        $pdf = Pdf::loadView('pdf.gst_invoice', [
-            'loan'    => $loan,
-            'company' => $company
+        // Fetch company's default invoice template for daily_finance module
+        $template = \App\Models\InvoiceTemplate::where('company_id', $company->id)
+            ->where('module', 'daily_finance')
+            ->where('is_default', true)
+            ->first();
+
+        if (!$template) {
+            $template = \App\Models\InvoiceTemplate::where('company_id', $company->id)
+                ->where('module', 'daily_finance')
+                ->first();
+        }
+
+        if (!$template) {
+            $template = new \App\Models\InvoiceTemplate([
+                'name' => 'Standard Default',
+                'module' => 'daily_finance',
+                'size' => 'A4',
+                'orientation' => 'portrait',
+                'primary_color' => '#6366f1',
+                'font_family' => 'default',
+                'sections' => \App\Models\InvoiceTemplate::getDefaultSections(),
+            ]);
+        }
+
+        $paperSize = 'a4';
+        if ($template->size === 'A5') {
+            $paperSize = 'a5';
+        } elseif ($template->size === 'thermal_58') {
+            $paperSize = [0, 0, 164, 450];
+        } elseif ($template->size === 'thermal_80') {
+            $paperSize = [0, 0, 227, 600];
+        }
+
+        // Map Daily Finance fields to match common invoice view parameters
+        $invoiceData = clone $loan;
+        $invoiceData->date = $loan->collected_at;
+        $invoiceData->total = $loan->total_collectable;
+        $invoiceData->subtotal = $loan->principal_amount;
+        $invoiceData->payment_mode = 'Collected';
+
+        $pdf = Pdf::loadView('pdf.invoice.master', [
+            'template' => $template,
+            'sections' => $template->sections,
+            'company'  => $company,
+            'data'     => $invoiceData,
+            'module'   => 'daily_finance',
         ]);
 
+        $pdf->setPaper($paperSize, $template->orientation);
+
         return $pdf->download('GST_Invoice_' . $loan->loan_no . '.pdf');
+    }
+
+    /**
+     * Delete morning daily finance loan.
+     */
+    public function destroy($id)
+    {
+        $loan = DailyFinanceLoan::findOrFail($id);
+        $loan->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Daily finance loan deleted successfully.'
+        ]);
     }
 }

@@ -39,6 +39,7 @@ class Kernel extends HttpKernel
         ],
 
         'api' => [
+            \App\Http\Middleware\CheckImpersonation::class,
             \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,
             \Illuminate\Routing\Middleware\ThrottleRequests::class.':api',
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
@@ -67,5 +68,6 @@ class Kernel extends HttpKernel
         'tenant' => \App\Http\Middleware\TenantMiddleware::class,
         'permission' => \App\Http\Middleware\CheckPermission::class,
         'super_admin' => \App\Http\Middleware\SuperAdminMiddleware::class,
+        'impersonate' => \App\Http\Middleware\CheckImpersonation::class,
     ];
 }

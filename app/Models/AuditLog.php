@@ -14,6 +14,7 @@ class AuditLog extends Model
     protected $fillable = [
         'company_id',
         'user_id',
+        'impersonated_by',
         'action',
         'model',
         'record_id',
@@ -32,5 +33,10 @@ class AuditLog extends Model
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function impersonator()
+    {
+        return $this->belongsTo(User::class, 'impersonated_by');
     }
 }

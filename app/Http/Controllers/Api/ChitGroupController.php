@@ -130,6 +130,98 @@ class ChitGroupController extends Controller
     }
 
     /**
+     * Update the specified chit group.
+     */
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $group = ChitGroup::findOrFail($id);
+
+        $request->validate([
+            'name'       => 'required|string|max:100',
+            'start_date' => 'required|date',
+            'status'     => 'required|in:active,completed,cancelled',
+        ]);
+
+        $group->update([
+            'name'       => $request->name,
+            'start_date' => $request->start_date,
+            'status'     => $request->status,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Chit group updated successfully.',
+            'data'    => $group
+        ]);
+    }
+
+    /**
+     * Download Chit Group Collection PDF receipt.
+     */
+    public function downloadCollectionPdf(int $id)
+    {
+        $group = ChitGroup::with(['members.customer', 'auctions.winner.customer'])->findOrFail($id);
+        $company = request()->user()->company;
+
+        $template = \App\Models\InvoiceTemplate::where('company_id', $company->id)
+            ->where('module', 'chit_fund')
+            ->where('is_default', true)
+            ->first();
+
+        if (!$template) {
+            $template = \App\Models\InvoiceTemplate::where('company_id', $company->id)
+                ->where('module', 'chit_fund')
+                ->first();
+        }
+
+        if (!$template) {
+            $template = new \App\Models\InvoiceTemplate([
+                'name' => 'Standard Default',
+                'module' => 'chit_fund',
+                'size' => 'A4',
+                'orientation' => 'portrait',
+                'primary_color' => '#6366f1',
+                'font_family' => 'default',
+                'sections' => \App\Models\InvoiceTemplate::getDefaultSections(),
+            ]);
+        }
+
+        $paperSize = 'a4';
+        if ($template->size === 'A5') {
+            $paperSize = 'a5';
+        }
+
+        // Map Chit Group fields to match common invoice view parameters
+        $data = new \stdClass();
+        $data->customer = new \stdClass();
+        $data->customer->name = $group->name;
+        $data->customer->phone = '';
+        $data->customer->address = 'Chit Pool Status: ' . strtoupper($group->status);
+        $data->invoice_no = 'CHIT-' . $group->id;
+        $data->date = $group->start_date;
+        $data->due_date = $group->start_date;
+        $data->total = $group->total_amount;
+        $data->subtotal = $group->total_amount;
+        
+        $data->group_name = $group->name;
+        $data->ticket_no = $group->members_count;
+        $data->auction_no = $group->auctions->count();
+        $data->amount = $group->total_amount;
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.invoice.master', [
+            'template' => $template,
+            'sections' => $template->sections,
+            'company'  => $company,
+            'data'     => $data,
+            'module'   => 'chit',
+        ]);
+
+        $pdf->setPaper($paperSize, $template->orientation);
+
+        return $pdf->download("ChitGroup_{$group->id}_Collection.pdf");
+    }
+
+    /**
      * Add a customer member to the chit group.
      */
     public function addMember(Request $request, int $id): JsonResponse

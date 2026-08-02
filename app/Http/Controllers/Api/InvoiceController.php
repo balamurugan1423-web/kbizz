@@ -447,4 +447,58 @@ class InvoiceController extends Controller
                      ->where('reference', $invoice->invoice_no)
                      ->delete();
     }
+
+    /**
+     * Download Invoice PDF using customizable templates.
+     */
+    public function downloadPdf(int $id)
+    {
+        $invoice = Invoice::with(['customer', 'items.product'])->findOrFail($id);
+        $company = request()->user()->company;
+
+        // Fetch company's default invoice template for sales_invoice
+        $template = \App\Models\InvoiceTemplate::where('company_id', $company->id)
+            ->where('module', 'sales_invoice')
+            ->where('is_default', true)
+            ->first();
+
+        if (!$template) {
+            $template = \App\Models\InvoiceTemplate::where('company_id', $company->id)
+                ->where('module', 'sales_invoice')
+                ->first();
+        }
+
+        if (!$template) {
+            $template = new \App\Models\InvoiceTemplate([
+                'name' => 'Standard Default',
+                'module' => 'sales_invoice',
+                'size' => 'A4',
+                'orientation' => 'portrait',
+                'primary_color' => '#6366f1',
+                'font_family' => 'default',
+                'sections' => \App\Models\InvoiceTemplate::getDefaultSections(),
+            ]);
+        }
+
+        $paperSize = 'a4';
+        if ($template->size === 'A5') {
+            $paperSize = 'a5';
+        } elseif ($template->size === 'thermal_58') {
+            $paperSize = [0, 0, 164, 450];
+        } elseif ($template->size === 'thermal_80') {
+            $paperSize = [0, 0, 227, 600];
+        }
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.invoice.master', [
+            'template' => $template,
+            'sections' => $template->sections,
+            'company'  => $company,
+            'data'     => $invoice,
+            'module'   => 'sales_invoice',
+        ]);
+
+        $pdf->setPaper($paperSize, $template->orientation);
+
+        return $pdf->download("Invoice_{$invoice->invoice_no}.pdf");
+    }
 }

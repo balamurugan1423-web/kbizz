@@ -16,7 +16,7 @@ return [
     */
 
     'stateful' => explode(',', env('SANCTUM_STATEFUL_DOMAINS', 
-        'localhost,127.0.0.1,kbizz.in,www.kbizz.in'
+        'localhost,127.0.0.1,trakvo.in,www.trakvo.in'
     )),
 
     /*

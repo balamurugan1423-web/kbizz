@@ -18,7 +18,7 @@ class CustomerController extends Controller
     {
         $this->middleware('permission:customers.read')->only(['index', 'show']);
         $this->middleware('permission:customers.create')->only(['store']);
-        $this->middleware('permission:customers.update')->only(['update']);
+        $this->middleware('permission:customers.update')->only(['update', 'toggleActive']);
         $this->middleware('permission:customers.delete')->only(['destroy']);
     }
 
@@ -197,6 +197,22 @@ class CustomerController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Customer deleted successfully.',
+        ]);
+    }
+
+    /**
+     * Toggle the active status of a customer.
+     */
+    public function toggleActive(int $id): JsonResponse
+    {
+        $customer = Customer::findOrFail($id);
+        $customer->is_active = !$customer->is_active;
+        $customer->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Customer active status updated successfully.',
+            'data'    => $customer
         ]);
     }
 }

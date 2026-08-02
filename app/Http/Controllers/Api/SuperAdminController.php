@@ -17,7 +17,15 @@ class SuperAdminController extends Controller
      */
     public function companies(Request $request): JsonResponse
     {
-        $query = Company::query()->withCount(['users', 'invoices', 'payments']);
+        $query = Company::query()
+            ->select('companies.*')
+            ->withCount(['users', 'invoices', 'payments'])
+            ->addSelect([
+                'last_login_at' => \App\Models\User::select('last_login_at')
+                    ->whereColumn('company_id', 'companies.id')
+                    ->orderByDesc('last_login_at')
+                    ->limit(1)
+            ]);
 
         // Search filter (company name, email, phone)
         if ($request->filled('search')) {
@@ -52,7 +60,7 @@ class SuperAdminController extends Controller
      */
     public function companyDetails(int $id): JsonResponse
     {
-        $company = Company::withCount(['users', 'invoices', 'payments'])->findOrFail($id);
+        $company = Company::withCount(['users', 'invoices', 'payments', 'customers'])->findOrFail($id);
         
         // Fetch subscription payments history
         $payments = SubscriptionPayment::where('company_id', $id)->latest()->get();
@@ -62,12 +70,24 @@ class SuperAdminController extends Controller
                                   ->where('role', 'admin')
                                   ->get();
 
+        // Fetch all staff users
+        $staff = \App\Models\User::where('company_id', $id)->get();
+
+        // Fetch recent audit activity
+        $recentActivity = \App\Models\AuditLog::where('company_id', $id)
+            ->with('user')
+            ->latest()
+            ->take(10)
+            ->get();
+
         return response()->json([
             'success' => true,
             'data'    => [
-                'company'  => $company,
-                'payments' => $payments,
-                'admins'   => $admins,
+                'company'         => $company,
+                'payments'        => $payments,
+                'admins'          => $admins,
+                'staff'           => $staff,
+                'recent_activity' => $recentActivity,
             ],
         ]);
     }
